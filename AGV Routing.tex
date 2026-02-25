@@ -1,0 +1,508 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{setspace}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[a4paper,margin=0.8in]{geometry}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{array}
+
+\setlist[itemize]{leftmargin=*,itemsep=0.25em,topsep=0.25em}
+
+\begin{document}
+\setstretch{1.3}
+
+\begin{titlepage}
+\centering
+\vspace*{1.8cm}
+{\Huge \textbf{AGV Routing on Center Furrows: A Graph-Theoretic Model and Solution Method}\par}
+\vspace{0.6em}
+{\large \textbf{Andreas Theocharous}\par}
+\vspace{1.6cm}
+
+{\LARGE \textbf{Abstract}\par}
+\vspace{0.8em}
+
+\begin{minipage}{0.92\textwidth}
+\noindent
+In this report we formulate the AGV routing problem on the center furrows, of a given instance, as a weighted digraph problem using only the Dubins-type length function. The AGV must traverse each center furrow exactly once, choose one of the two possible traversal directions for each furrow, satisfy a fixed entry state $(P_0,d_0)$, and finish the center part processing at a fixed endpoint $A_{\ell_0}$. We model oriented furrow traversals as vertices, Dubins-type paths in the outer ring as directed arcs, and the corresponding turning lengths as arc weights. This reduces the routing problem to a minimum-weight directed analogue of a Hamiltonian path problem with additional conditions. We then present a step-by-step solution method based on partial routes and a recurrence relation, and we conclude with a brief discussion of correctness, efficiency, and limitations.
+\end{minipage}
+\vspace{6cm}
+\vfill
+\noindent\hfill
+\includegraphics[width=0.28\textwidth]{image.png}
+\vfill
+\end{titlepage}
+
+\section*{1. Problem Statement}
+
+We study the routing of an autonomous guided vehicle (AGV) on an agricultural field and formulate the resulting planning task as a graph theoretic optimsation problem. The aim of this report is to specify a solution method and to comment on its computational efficiency. We restrict attention to the routing problem on the center part of the field: the outer ring spiral out strategy and the final endpoint for the center part processing are assumed fixed in advance.\\ \\
+In this report we make the following modelling choices:
+\begin{itemize}
+\item each possible directed traversal of a furrow is represented by a graph vertex,
+\item each allowed Dubins-type path between two traversals is represented by a directed arc,
+\item the total AGV route length is written as the sum of Dubins-type path lengths, the total furrow traversal length, and the fixed spiral out length.
+\end{itemize}
+This focus is appropriate because the function $\lambda(A,a,B,b,\rho)$ is part of the given input, and the spiral out length $D$ is also given. Therefore the report can focus on the center part routing model and solution method.
+
+\section*{2. Parameters}
+
+A general instance consists of:
+\begin{itemize}
+\item a finite set $\mathcal L$ of parallel line segments representing the center furrows
+\item endpoints $A_\ell,B_\ell\in \mathbb R^2$ for each parallel line $\ell\in\mathcal L$
+\item an entry/exit point $P_0\in\mathbb R^2$ and initial direction $d_0\in\mathbb R^2$
+\item a fixed furrow $\ell_0\in\mathcal L$ (the furrow closest to $P_0$) with a fixed endpoint $A_{\ell_0}$ (that is closest to $P_0$) from which the center processing ends
+\item a given number $D$ representing the spiral out distance from $A_{\ell_0}$ back to $P_0$
+\item a minimum turning radius $\rho$
+\item a given length function $\lambda(A,a,B,b,\rho)$ for the Dubins-type path from $(A,a)$ to $(B,b)$ in the outer ring.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.5\textwidth]{instance.png}
+\caption{Given AGV routing instance: field boundary, center furrows, and entry/exit point $P_0$ with initial direction $d_0$.}
+\end{figure}
+
+\section*{3. Problem setup}
+
+The AGV starts at the entry/exit point $P_0\in\mathbb R^2$ with initial direction $d_0\in\mathbb R^2$. It first moves through the outer ring of the field to a chosen endpoint of a first furrow in $\mathcal L$. It then processes the center part of the field by traversing each furrow in $\mathcal L$ exactly once, making Dubins-type paths between consecutive furrows in the outer ring, whose lengths are given by the function $\lambda(A,a,B,b,\rho)$. The centerpart processing must finish at the fixed endpoint $A_{\ell_0}$ of the fixed furrow $\ell_0\in\mathcal L$. After that the AGV spirals outward from $A_{\ell_0}$ back to $P_0$, and the length of this final spiral out part is the given number $D$.
+
+\section*{4. Modelling strategy}
+
+The idea is to model each directed traversal of a furrow as a vertex of a weighted digraph, and to use directed arcs to represent the Dubins-type turns between consecutive traversals. The given Dubins-type length function $\lambda(A,a,B,b,\rho)$ is used to define the arc weights. The problem then reduces to finding a minimum-weight directed analogue of a Hamiltonian path with the following additional conditions:
+\begin{itemize}
+\item exactly one orientation of each furrow must be chosen,
+\item every furrow must be processed exactly once,
+\item the final oriented traversal must end at the fixed endpoint $A_{\ell_0}$.
+\end{itemize}
+
+\section*{5. The Mathematical Model}
+
+We note that each furrow $\ell\in\mathcal L$ can be traversed in exactly two ways, from $A_\ell$ to $B_\ell$ or from $B_\ell$ to $A_\ell$.\\
+Let $\ell^{+}:=(A_\ell,B_\ell)$ and $\ell^{-}:=(B_\ell,A_\ell)$ be these two oriented traversals.\\
+Let $s(\ell^+):=A_\ell$ and $s(\ell^-):=B_\ell$ be the starting points of the oriented traversals $\ell^+$ and $\ell^-$ respectively.\\
+Let $e(\ell^+):=B_\ell$ and $e(\ell^-):=A_\ell$ be the ending points of the oriented traversals $\ell^+$ and $\ell^-$ respectively.\\
+Let $d_{\ell^+}^{\mathrm{start}}, d_{\ell^-}^{\mathrm{start}} \in\mathbb R^2$ be the direction of the AGV at the start of the traversals $\ell^+$ and $\ell^-$ respectively.\\
+Let $d_{\ell^+}^{\mathrm{end}}, d_{\ell^-}^{\mathrm{end}} \in\mathbb R^2$ be the direction of the AGV at the end of the traversals $\ell^+$ and $\ell^-$ respectively.\\
+Let $L(\ell):=\|A_\ell-B_\ell\|$ be the furrow's length.\\
+Let $v_0$ be the initial state of the AGV, namely $(P_0,d_0)$.\\ \\
+The value of $\lambda(A,a,B,b,\rho)$ depends on the ordered pair $((A,a),(B,b))$. Therefore the weight between two oriented traversals is order-dependent and the corresponding length need not be the same. Therefore the routing is modelled using a weighted digraph.\\ \\
+Let
+$$
+G=(V(G),A(G))
+$$
+be a digraph with
+$$
+V(G)=\{v_0\}\cup\{\ell^+,\ell^-:\ell\in\mathcal L\}
+$$
+and
+$$
+A(G):=\{(v_0,\ell^\alpha): \ell\in\mathcal L,\ \alpha\in\{+,-\}\}
+\;\cup\;
+\{(\ell^\alpha,(\ell')^\beta): \ell,\ell'\in\mathcal L,\ \ell\neq \ell',\ \alpha,\beta\in\{+,-\}\}
+\subseteq V(G)\times V(G).
+$$
+Let $w:A(G)\to\mathbb R_{>0}$ be the weight function on $G$ given by
+$$
+w(a):=
+\begin{cases}
+\lambda\!\bigl(P_0,d_0,s(\ell^+),d_{\ell^+}^{\mathrm{start}},\rho\bigr),
+& \text{if } a=(v_0,\ell^+) \text{ for some } \ell\in\mathcal L,\\[0.6em]
+\lambda\!\bigl(P_0,d_0,s(\ell^-),d_{\ell^-}^{\mathrm{start}},\rho\bigr),
+& \text{if } a=(v_0,\ell^-) \text{ for some } \ell\in\mathcal L,\\[0.6em]
+\lambda\!\bigl(e(\ell^\alpha),d_{\ell^\alpha}^{\mathrm{end}},s((\ell')^\beta),d_{(\ell')^\beta}^{\mathrm{start}},\rho\bigr),
+& \text{if } a=(\ell^\alpha,(\ell')^\beta),\ \ell,\ell'\in\mathcal L,\ \ell\neq \ell',\ \alpha,\beta\in\{+,-\}.
+\end{cases}
+$$
+
+\paragraph{Remark 1.}
+The arc weights are the Dubins-type path lengths in the outer ring.
+
+\paragraph{Remark 2.}
+Since each furrow is traversed exactly once in every feasible route, the total furrow traversal length
+$$
+\sum_{\ell\in\mathcal L}L(\ell)
+$$
+is constant and is added separately to the total AGV route length.\\ \\
+Let $m:=|\mathcal L|$.\\
+A minimum-weight directed analogue of a Hamiltonian path corresponds to a directed path
+\[
+P=(v_0,\ell_1^{\alpha_1},\ell_2^{\alpha_2},\dots,\ell_m^{\alpha_m}),
+\qquad \alpha_i\in\{+,-\}
+\]
+in $G$ such that:
+\begin{itemize}
+\item for each furrow $\ell\in\mathcal L$, exactly one of $\ell^{+},\ell^{-}$ appears among $\ell_1^{\alpha_1},\ell_2^{\alpha_2},\dots,\ell_m^{\alpha_m}$, i.e., each furrow is used exactly once and with exactly one chosen orientation;
+\item the last oriented traversal is an orientation of $\ell_0$, i.e., $\ell_m=\ell_0$ and $e(\ell_m^{\alpha_m})=A_{\ell_0}$.
+\end{itemize}
+
+\paragraph{Remark 3.}
+The first condition means each furrow is processed exactly once with one chosen direction, and the second condition establishes the fixed endpoint for the end of the center part processing.\\ \\
+The total AGV route length corresponding to such a directed path
+$$
+(v_0,\ell_1^{\alpha_1},\ell_2^{\alpha_2},\dots,\ell_m^{\alpha_m}),
+\qquad \alpha_i\in\{+,-\},
+$$
+is
+$$
+\sum_{i=1}^{m} w(a_i)\;+\;\sum_{\ell\in\mathcal L}L(\ell)\;+\;D,
+$$
+where
+$$
+a_1:=(v_0,\ell_1^{\alpha_1}),
+\qquad
+a_i:=(\ell_{i-1}^{\alpha_{i-1}},\ell_i^{\alpha_i}) \text{ for } i=2,\dots,m.
+$$
+
+\section*{6. Solution Method}
+
+We recommend a solution method that builds the route one furrow at a time and records the current state of the route, namely:
+\begin{itemize}
+\item the set $S\subseteq\mathcal L$ of furrows that have already been processed, and
+\item the last oriented traversal $\ell^\alpha$ that was used (so the current endpoint and current exit direction are known).
+\end{itemize}
+The key point is the following observation: if two partial routes have the same state $(S,\ell^\alpha)$, then for the rest of the route they are in exactly the same situation. They have the same remaining furrows to visit and the next Dubins-type path starts from the same endpoint with the same direction. Therefore both partial routes have exactly the same possible continuations, and only the one with smaller weight needs to be kept.\\ \\
+This motivates why we define a quantity $F(S,\ell^\alpha)$ which stores the minimum total weight among all partial routes that reach the same current situation $(S,\ell^\alpha)$.\\ \\
+Let $S\subseteq\mathcal L$ be non-empty and let $\ell\in S$. For $\alpha\in\{+,-\}$, let $F(S,\ell^\alpha)$ be the minimum total weight of a directed path
+\[
+(v_0,\ell_1^{\alpha_1},\ell_2^{\alpha_2},\dots,\ell_{|S|}^{\alpha_{|S|}})
+\]
+such that:
+\begin{itemize}
+\item $\{\ell_1,\ell_2,\dots,\ell_{|S|}\}=S$,
+\item the furrows $\ell_1,\dots,\ell_{|S|}$ are pairwise distinct,
+\item the last vertex is $\ell^\alpha$, i.e., $\ell_{|S|}^{\alpha_{|S|}}=\ell^\alpha$.
+\end{itemize}
+In other words, $F(S,\ell^\alpha)$ is the minimum weight partial route that has processed exactly the furrows in $S$ and whose last traversal is $\ell^\alpha$.
+
+\paragraph{Initial condition.}
+If $S=\{\ell\}$ consists of only one furrow, then the route has only one choice after the initial state $v_0$, namely to go directly to $\ell^\alpha$. Hence, for each $\ell\in\mathcal L$ and $\alpha\in\{+,-\}$,
+\[
+F(\{\ell\},\ell^\alpha)=w(v_0,\ell^\alpha).
+\]
+
+\paragraph{Recursive relation.}
+Let $S\subseteq\mathcal L$ be non-empty with $|S|\ge 2$, let $\ell\in S$, and let $\alpha\in\{+,-\}$. In order for a path to end at $\ell^\alpha$, the route must come from some previously visited oriented traversal $\ell'^\beta$ with $\ell'\in S\setminus\{\ell\}$ and $\beta\in\{+,-\}$. Before the last step, the route must already be an optimal route corresponding to the state $(S\setminus\{\ell\},\ell'^\beta)$, and then we append the last directed arc $(\ell'^\beta,\ell^\alpha)$. Therefore
+\[
+F(S,\ell^\alpha)
+=
+\min_{\substack{\ell'\in S\setminus\{\ell\}\\ \beta\in\{+,-\}}}
+\Bigl(F(S\setminus\{\ell\},\ell'^\beta)+w(\ell'^\beta,\ell^\alpha)\Bigr).
+\]
+This recurrence expresses that an optimal route ending at $\ell^\alpha$ is obtained by choosing the best possible predecessor oriented traversal and then appending one final arc.\\
+\\
+The recurrence above computes, for every subset of furrows and every possible last oriented traversal, the minimum total arc weight of a feasible partial route. In particular, when all furrows have been processed, we must take $S=\mathcal L$.\\ \\
+Let $\alpha_0\in\{+,-\}$ be the unique sign such that
+\[
+e(\ell_0^{\alpha_0})=A_{\ell_0}.
+\]
+This is the required final orientation, because the center part processing must end at the fixed endpoint $A_{\ell_0}$.\\ \\
+Therefore the optimal center part path is the one represented by $(\mathcal L,\ell_0^{\alpha_0})$ and its minimum AGV route length is
+\[
+F(\mathcal L,\ell_0^{\alpha_0}) + D + \sum_{\ell\in\mathcal L} L(\ell).
+\]
+
+\section*{7. Model Validity and Correctness}
+
+The correctness of the method follows from the model and the recurrence:
+
+\begin{itemize}
+\item Every feasible AGV route in the center part determines a directed path in $G$ satisfying the one orientation per furrow condition and the terminal condition.
+\item Conversely, every directed path in $G$ satisfying these conditions determines a feasible center part route because each vertex specifies an oriented furrow traversal, and each directed arc specifies the next transition in the route which is, by definition of the model, an allowed Dubins-type path in the outer ring.
+\item The recurrence for $F(S,\ell^\alpha)$ considers all possible predecessors of the last traversal, so no feasible partial route is omitted.
+\item The recurrence keeps the minimum over all predecessor choices, so $F(S,\ell^\alpha)$ is the minimum partial weight for that state.
+\end{itemize}
+\vspace{0.5cm}
+Hence the value
+$$
+F(\mathcal L,\ell_0^{\alpha_0}) + D + \sum_{\ell\in\mathcal L} L(\ell)
+$$
+is the minimum total AGV route length for the modelled problem.
+
+\section*{8. Efficiency of the Solution Method}
+
+Let $m:=|\mathcal L|$ be the number of furrows.\\
+To estimate how many values of $F(S,\ell^\alpha)$ must be computed, we count:
+\begin{itemize}
+\item there are $2^m$ possible subsets $S\subseteq\mathcal L$,
+\item for each subset $S$, there are at most $2m$ possible choices of $\ell^\alpha$ (two orientations for each furrow).
+\end{itemize}
+Hence, the number of states $F(S,\ell^\alpha)$ is $O(m2^m)$ (more precisely, at most $m2^{m+1}$ values up to a constant factor).\\
+Now fix one such quantity $F(S,\ell^\alpha)$. In the recurrence relation, we compute a minimum over all possible predecessors $\ell'^\beta$ and so there are at most $2m$ predecessor candidates to check.\\
+Therefore, the total number of comparisons is of order
+$$
+(m2^m)(2m)=2m^2 2^m,
+$$
+and the running time is
+$$
+O(m^2 2^m).
+$$
+This method is exact but its running time grows exponentially with the number of furrows. Therefore it is suitable for small values of $m$.
+
+\section*{9. Mathematical Results}
+
+\textbf{Route output:}\\
+For the given instance, the algorithm returns an ordered list of oriented furrow traversals
+\[
+(v_0,\ell_1^{\alpha_1},\ell_2^{\alpha_2},\dots,\ell_m^{\alpha_m})
+\]
+such that each furrow is used exactly once, one orientation is chosen for each furrow, and the final traversal ends at $A_{\ell_0}$.\\ \\
+\textbf{Computed Objective Value}:\\
+The corresponding total AGV route length is
+$$
+\sum_{i=1}^{m} w(a_i)+\sum_{\ell\in\mathcal L}L(\ell)+D.
+$$
+\textbf{Validation checks:}\\
+The following checks are used to validate the computed result:
+\begin{itemize}
+\item every furrow in $\mathcal L$ appears exactly once in the route
+\item no route transition uses the same furrow twice
+\item the final oriented traversal satisfies $e(\ell_m^{\alpha_m})=A_{\ell_0}$
+\item the total length matches the model formula (turning lengths + furrow lengths + spiral out length).
+\end{itemize} 
+\vspace{0.5cm}
+\textbf{Interpretation of the Result:}\\
+The computed output determines a complete center part routing plan for the AGV: it specifies the order in which the furrows are processed and the chosen traversal direction for each furrow. The reported objective value is the minimum total AGV route length in this model, obtained by adding the Dubins-type turning lengths in the outer ring, the total furrow traversal length, and the fixed spiral out length $D$.\\ \\
+In practice this means that under the given turning length function $\lambda(A,a,B,b,\rho)$ and the fixed terminal condition at $A_{\ell_0}$, no other admissible choice of furrow order and traversal directions yields a shorter total route in the center part problem.\\ \\
+\textbf{Numerical Summary of the Computed Route:}
+\begin{table}[H]
+\centering
+\caption{Numerical summary of inputs and computed outputs}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.18\textwidth} >{\raggedright\arraybackslash}p{0.52\textwidth} >{\centering\arraybackslash}p{0.16\textwidth}}
+\toprule
+\textbf{Category} & \textbf{Quantity} & \textbf{Value} \\
+\midrule
+\textbf{Inputs} & Number of furrows $m$ & --- \\
+& Spiral out length $D$ & --- \\
+\midrule
+\textbf{Computed outputs} & Optimal turning length sum $\sum_{i=1}^{m} w(a_i)$ & --- \\
+& Total furrow length sum $\sum_{\ell\in\mathcal L} L(\ell)$ & --- \\
+& Minimum total AGV route length & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section*{10. Illustrative Numerical Example}
+
+To illustrate how the result is computed and reported, we give a small worked example with \(m=3\) furrows. In this example, all quantities are computed explicitly from the model, except for the Dubins-type paths lengths, which are the values returned by the given function \(\lambda(A,a,B,b,\rho)\) and are provided by an external library.\\ \\
+\textbf{Step 1: Define an instance}\\
+Let
+\[
+\mathcal L=\{\ell_1,\ell_2,\ell_3\}
+\]
+with endpoints
+\[
+\left\{
+\begin{aligned}
+A_{\ell_1}&=(0,0),\quad &B_{\ell_1}&=(80,0),\\
+A_{\ell_2}&=(0,20),\quad &B_{\ell_2}&=(82,20),\\
+A_{\ell_3}&=(0,40),\quad &B_{\ell_3}&=(79,40)
+\end{aligned}
+\right.
+\]
+Let the initial state be \(v_0=(P_0,d_0)\), and let the fixed terminal furrow be \(\ell_0=\ell_3\), with fixed terminal endpoint \(A_{\ell_0}=A_{\ell_3}\). Let the fixed spiral out length be
+\[
+D=28.
+\]
+Since \(e(\ell_3^-)=A_{\ell_3}\), the required final orientation is
+\[
+\alpha_0=-
+\]
+\textbf{Step 2: Compute the furrow lengths}\\
+By definition,
+\[
+L(\ell)=\|A_\ell-B_\ell\|.
+\]
+Hence,
+\[
+L(\ell_1)=80,\qquad L(\ell_2)=82,\qquad L(\ell_3)=79,
+\]
+and so,
+\[
+\sum_{\ell\in\mathcal L}L(\ell)=80+82+79=241.
+\] 
+\textbf{Step 3: Compute the turning length given by the Dubins-type length function}\\
+For this instance suppose the given function \(\lambda\) returns the following arc weights.
+
+\medskip
+\noindent
+\textbf{Initial arcs from \(v_0\):}
+\[
+\left\{
+\begin{aligned}
+w(v_0,\ell_1^+) &= 12, &\quad w(v_0,\ell_1^-) &= 18,\\
+w(v_0,\ell_2^+) &= 14, &\quad w(v_0,\ell_2^-) &= 11,\\
+w(v_0,\ell_3^+) &= 20, &\quad w(v_0,\ell_3^-) &= 19
+\end{aligned}
+\right.
+\]
+
+\medskip
+\noindent
+\textbf{Transition arcs between oriented traversals:}
+\[
+\left\{
+\begin{aligned}
+w(\ell_1^+,\ell_2^+) &= 9,  &\quad w(\ell_1^+,\ell_2^-) &= 13, &\quad
+w(\ell_1^+,\ell_3^+) &= 15, &\quad w(\ell_1^+,\ell_3^-) &= 8,\\
+w(\ell_1^-,\ell_2^+) &= 7,  &\quad w(\ell_1^-,\ell_2^-) &= 10, &\quad
+w(\ell_1^-,\ell_3^+) &= 9,  &\quad w(\ell_1^-,\ell_3^-) &= 14,\\
+w(\ell_2^+,\ell_1^+) &= 8,  &\quad w(\ell_2^+,\ell_1^-) &= 12, &\quad
+w(\ell_2^+,\ell_3^+) &= 11, &\quad w(\ell_2^+,\ell_3^-) &= 10,\\
+w(\ell_2^-,\ell_1^+) &= 6,  &\quad w(\ell_2^-,\ell_1^-) &= 9,  &\quad
+w(\ell_2^-,\ell_3^+) &= 13, &\quad w(\ell_2^-,\ell_3^-) &= 7,\\
+w(\ell_3^+,\ell_1^+) &= 10, &\quad w(\ell_3^+,\ell_1^-) &= 8,  &\quad
+w(\ell_3^+,\ell_2^+) &= 9,  &\quad w(\ell_3^+,\ell_2^-) &= 12,\\
+w(\ell_3^-,\ell_1^+) &= 11, &\quad w(\ell_3^-,\ell_1^-) &= 7,  &\quad
+w(\ell_3^-,\ell_2^+) &= 8,  &\quad w(\ell_3^-,\ell_2^-) &= 9
+\end{aligned}
+\right.
+\]
+\textbf{Step 4:Compute the recurrence values}\\
+\textbf{Initial states (single furrow):}
+\[
+\left\{
+\begin{aligned}
+F(\{\ell_1\},\ell_1^+) &= 12, &\quad F(\{\ell_1\},\ell_1^-) &= 18,\\
+F(\{\ell_2\},\ell_2^+) &= 14, &\quad F(\{\ell_2\},\ell_2^-) &= 11,\\
+F(\{\ell_3\},\ell_3^+) &= 20, &\quad F(\{\ell_3\},\ell_3^-) &= 19.
+\end{aligned}
+\right.
+\]
+
+\medskip
+\noindent
+\textbf{States with two furrows:}
+
+For \(S=\{\ell_1,\ell_2\}\):
+\[
+\left\{
+\begin{aligned}
+F(\{\ell_1,\ell_2\},\ell_1^+)
+&=\min\{F(\{\ell_2\},\ell_2^+)+w(\ell_2^+,\ell_1^+),\,F(\{\ell_2\},\ell_2^-)+w(\ell_2^-,\ell_1^+)\}\\
+&=\min\{14+8,\,11+6\}=\min\{22,17\}=17,\\[0.3em]
+F(\{\ell_1,\ell_2\},\ell_1^-)
+&=\min\{14+12,\,11+9\}=\min\{26,20\}=20,\\[0.3em]
+F(\{\ell_1,\ell_2\},\ell_2^+)
+&=\min\{12+9,\,18+7\}=\min\{21,25\}=21,\\[0.3em]
+F(\{\ell_1,\ell_2\},\ell_2^-)
+&=\min\{12+13,\,18+10\}=\min\{25,28\}=25.
+\end{aligned}
+\right.
+\]
+\textbf{Final state (all furrows, required terminal orientation \(\ell_3^-\)):}
+\[
+\left\{
+\begin{aligned}
+F(\mathcal L,\ell_3^-)
+&=
+\min\Bigl\{
+F(\{\ell_1,\ell_2\},\ell_1^+)+w(\ell_1^+,\ell_3^-),\;
+F(\{\ell_1,\ell_2\},\ell_1^-)+w(\ell_1^-,\ell_3^-),\\
+&\hspace{2.7cm}
+F(\{\ell_1,\ell_2\},\ell_2^+)+w(\ell_2^+,\ell_3^-),\;
+F(\{\ell_1,\ell_2\},\ell_2^-)+w(\ell_2^-,\ell_3^-)
+\Bigr\}\\[0.3em]
+&=\min\{17+8,\;20+14,\;21+10,\;25+7\}\\
+&=\min\{25,34,31,32\}=25.
+\end{aligned}
+\right.
+\]
+Thus the minimum turning length sum is:
+\[
+F(\mathcal L,\ell_3^-)=25.
+\]
+\textbf{Step 5: Determine the optimal center part route}\\
+The minimum \(25\) is attained by the predecessor \(\ell_1^+\), since
+\[
+17+8=25.
+\]
+Then \(F(\{\ell_1,\ell_2\},\ell_1^+)=17\) is attained by the predecessor \(\ell_2^-\), since
+\[
+11+6=17.
+\]
+Therefore the optimal center part route is:
+\[
+P=(v_0,\ell_2^-,\ell_1^+,\ell_3^-).
+\]
+The corresponding directed arcs are
+\[
+a_1:=(v_0,\ell_2^-),\qquad a_2:=(\ell_2^-,\ell_1^+),\qquad a_3:=(\ell_1^+,\ell_3^-),
+\]
+and the turning length sum is
+\[
+\sum_{i=1}^{3}w(a_i)=11+6+8=25.
+\]
+\textbf{Step 6: Compute the total AGV Route Length}\\
+Using the model formula,
+\[
+\text{Total route length}
+=
+\sum_{i=1}^{3}w(a_i)+\sum_{\ell\in\mathcal L}L(\ell)+D,
+\]
+we obtain
+\[
+25+241+28=294.
+\]
+We conclude the minimum total AGV route length in this worked example is 294.
+
+\begin{table}[H]
+\centering
+\caption{Numerical summary of the worked example}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.24\textwidth} >{\raggedright\arraybackslash}p{0.50\textwidth} >{\centering\arraybackslash}p{0.16\textwidth}}
+\toprule
+\textbf{Category} & \textbf{Quantity} & \textbf{Value} \\
+\midrule
+\textbf{Inputs} & Number of furrows $m$ & 3 \\
+& Spiral out length $D$ & 28 \\
+\midrule
+\textbf{Computed outputs} & Optimal turning-length sum $\sum_{i=1}^{m} w(a_i)$ & 25 \\
+& Total furrow-length sum $\sum_{\ell\in\mathcal L} L(\ell)$ & 241 \\
+& Minimum total AGV route length & 294 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\noindent This worked example shows explicitly how the recurrence determines the optimal center part route and how the final AGV route length is obtained from the turning length sum, the furrow length sum, and the fixed spiral out length.
+
+\section*{11. Practical Conclusions and Limitations}
+
+In practice the model gives a precise method for choosing:
+\begin{itemize}
+\item the order in which the center furrows are processed, and
+\item the direction in which each furrow is traversed,
+\end{itemize}
+while respecting the fixed entry state and the fixed endpoint from which the AGV starts spiralling outward.\\
+\\
+The main practical strength of the method is that it is exact for the stated model: it guarantees the minimum total route length under the given Dubins-type path weight function.\\
+\\
+The main practical limitation is computational: the running time is exponential in the number of furrows. Therefore the method is most appropriate for small or moderate instances or as a benchmark for comparing faster heuristics.\\
+\\
+Possible extensions of the present model include:
+\begin{itemize}
+\item heuristic or approximation methods for larger fields,
+\item methods that reduce the number of states that must be checked,
+\item allowing alternative terminal furrows or terminal endpoints,
+\item incorporating additional constraints (for example time constraints or obstacles).
+\end{itemize}
+
+\section*{12. Reflection on the Model and Method}
+
+The modelling choices in this report are appropriate for the stated problem. Representing oriented furrow traversals as vertices and Dubins-type turns as directed arc weights captures the fact that turning from one traversal to another is order dependent while keeping the route selection in a graph theoretic form.\\  \\
+A deliberate simplification is that the outer ring turning lengths are taken as given through the function $\lambda(A,a,B,b,\rho)$. This keeps the routing model and the recurrence-based solution method mathematically clear, but it also means that the final route quality depends on the correctness of the Dubins-type path computations provided by the external library.\\ \\
+A natural extension of the present report is to add a faster non-exact method (one that does not guarantee the optimal route) for larger instances and compare its results with the exact method on instances where both can be computed.
+
+
+
+
+
+
+
+\end{document}
